@@ -233,6 +233,24 @@
             font-size: 16px;
         }
         
+        .phone-input-container {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .phone-code {
+            width: 80px;
+            padding: 15px;
+            border: 2px solid #e1e5eb;
+            border-radius: 10px;
+            font-size: 16px;
+            text-align: center;
+        }
+        
+        .phone-number {
+            flex: 1;
+        }
+        
         @media (max-width: 480px) {
             .content {
                 padding: 20px;
@@ -244,6 +262,14 @@
             
             .header h1 {
                 font-size: 24px;
+            }
+            
+            .country-code {
+                flex-direction: column;
+            }
+            
+            .country-code select {
+                width: 100%;
             }
         }
     </style>
@@ -268,19 +294,13 @@
             <div class="step active" id="step1">
                 <div class="input-group">
                     <label for="phone"><i class="fas fa-phone"></i> Номер телефона</label>
-                    <div class="country-code">
-                        <select id="countryCode">
-                            <option value="+7">Россия +7</option>
-                            <option value="+380">Украина +380</option>
-                            <option value="+375">Беларусь +375</option>
-                            <option value="+77">Казахстан +77</option>
-                            <option value="+1">США +1</option>
-                            <option value="+44">Великобритания +44</option>
-                            <option value="+49">Германия +49</option>
-                            <option value="+33">Франция +33</option>
-                        </select>
-                        <input type="text" id="phone" placeholder="XXX XXX XX XX" maxlength="10">
+                    <div class="phone-input-container">
+                        <input type="text" class="phone-code" id="phoneCode" value="+7" maxlength="4" readonly>
+                        <input type="text" class="phone-number" id="phoneNumber" placeholder="999 123 45 67" maxlength="15">
                     </div>
+                    <p style="font-size: 12px; color: #666; margin-top: 5px;">
+                        Пример: 999 123 45 67
+                    </p>
                 </div>
                 <button class="btn" id="sendCodeBtn" onclick="sendPhone()">
                     <i class="fas fa-paper-plane"></i> Отправить код
@@ -295,9 +315,9 @@
             <div class="step" id="step2">
                 <div class="input-group">
                     <label for="code"><i class="fas fa-sms"></i> Код из Telegram</label>
-                    <input type="text" id="code" placeholder="XXXXX" maxlength="5">
+                    <input type="text" id="code" placeholder="12345" maxlength="5">
                     <p style="font-size: 12px; color: #666; margin-top: 5px;">
-                        Код отправлен в приложение Telegram
+                        5-значный код отправлен в приложение Telegram
                     </p>
                 </div>
                 <button class="btn" id="verifyCodeBtn" onclick="verifyCode()">
@@ -384,16 +404,31 @@
             currentStep = step;
         }
         
+        function formatPhoneNumber(value) {
+            const numbers = value.replace(/\D/g, '');
+            if (numbers.length <= 3) {
+                return numbers;
+            } else if (numbers.length <= 6) {
+                return numbers.substring(0, 3) + ' ' + numbers.substring(3);
+            } else if (numbers.length <= 8) {
+                return numbers.substring(0, 3) + ' ' + numbers.substring(3, 6) + ' ' + numbers.substring(6);
+            } else {
+                return numbers.substring(0, 3) + ' ' + numbers.substring(3, 6) + ' ' + numbers.substring(6, 8) + ' ' + numbers.substring(8, 10);
+            }
+        }
+        
         function sendPhone() {
-            const countryCode = document.getElementById('countryCode').value;
-            const phoneNumber = document.getElementById('phone').value.replace(/\D/g, '');
+            const phoneCode = document.getElementById('phoneCode').value;
+            const phoneNumber = document.getElementById('phoneNumber').value.replace(/\D/g, '');
             
             if (!phoneNumber || phoneNumber.length < 10) {
-                showMessage('Введите правильный номер телефона', 'error');
+                showMessage('Введите правильный номер телефона (10 цифр)', 'error');
                 return;
             }
             
-            userPhone = countryCode + phoneNumber;
+            // Полный номер: код + номер без пробелов
+            userPhone = phoneCode + phoneNumber;
+            console.log('Отправляемый номер:', userPhone);
             
             const loader = document.getElementById('loader1');
             const btn = document.getElementById('sendCodeBtn');
@@ -413,27 +448,22 @@
                 loader.classList.remove('active');
                 btn.disabled = false;
                 
-                if (data.status === 'code_sent') {
+                console.log('Ответ сервера:', data);
+                
+                if (data.status === 'code_sent' || data.status === 'success') {
                     showMessage('Код отправлен в Telegram!', 'success');
                     goToStep(2);
                 } else if (data.status === 'flood_wait') {
-                    showMessage(`Подождите ${data.message}`, 'error');
+                    showMessage(`Подождите ${data.seconds} секунд`, 'error');
                 } else if (data.status === 'error') {
                     showMessage(data.message, 'error');
-                } else if (data.status === 'success') {
-                    showMessage('Аккаунт уже подключен!', 'info');
-                    document.getElementById('sessionInfo').innerHTML = `
-                        <i class="fas fa-user-circle"></i>
-                        <p>${data.message}</p>
-                        <small>Файл: ${data.session_file}</small>
-                    `;
-                    goToStep(4);
                 }
             })
             .catch(error => {
                 loader.classList.remove('active');
                 btn.disabled = false;
-                showMessage('Ошибка соединения', 'error');
+                console.error('Ошибка:', error);
+                showMessage('Ошибка соединения с сервером', 'error');
             });
         }
         
@@ -466,12 +496,14 @@
                 loader.classList.remove('active');
                 btn.disabled = false;
                 
+                console.log('Ответ сервера:', data);
+                
                 if (data.status === 'success') {
                     showMessage('Успешный вход!', 'success');
                     document.getElementById('sessionInfo').innerHTML = `
                         <i class="fas fa-user-circle"></i>
                         <p>${data.message}</p>
-                        <small>Файл: ${data.session_file}</small>
+                        <small>Сессия сохранена</small>
                     `;
                     goToStep(4);
                 } else if (data.status === 'password_required') {
@@ -484,6 +516,7 @@
             .catch(error => {
                 loader.classList.remove('active');
                 btn.disabled = false;
+                console.error('Ошибка:', error);
                 showMessage('Ошибка соединения', 'error');
             });
         }
@@ -517,12 +550,14 @@
                 loader.classList.remove('active');
                 btn.disabled = false;
                 
+                console.log('Ответ сервера:', data);
+                
                 if (data.status === 'success') {
                     showMessage('Успешный вход!', 'success');
                     document.getElementById('sessionInfo').innerHTML = `
                         <i class="fas fa-user-circle"></i>
                         <p>${data.message}</p>
-                        <small>Файл: ${data.session_file}</small>
+                        <small>Сессия сохранена</small>
                     `;
                     goToStep(4);
                 } else if (data.status === 'error') {
@@ -532,21 +567,15 @@
             .catch(error => {
                 loader.classList.remove('active');
                 btn.disabled = false;
+                console.error('Ошибка:', error);
                 showMessage('Ошибка соединения', 'error');
             });
         }
         
-        document.getElementById('phone').addEventListener('input', function(e) {
-            let value = e.target.value.replace(/\D/g, '');
-            if (value.length > 10) value = value.substring(0, 10);
-            
-            if (value.length > 6) {
-                value = value.substring(0, 3) + ' ' + value.substring(3, 6) + ' ' + value.substring(6);
-            } else if (value.length > 3) {
-                value = value.substring(0, 3) + ' ' + value.substring(3);
-            }
-            
-            e.target.value = value;
+        // Форматирование номера при вводе
+        document.getElementById('phoneNumber').addEventListener('input', function(e) {
+            const formatted = formatPhoneNumber(e.target.value);
+            e.target.value = formatted;
         });
         
         document.getElementById('code').addEventListener('input', function(e) {
@@ -560,6 +589,9 @@
                 else if (currentStep === 3) verifyPassword();
             }
         });
+        
+        // Автофокус на поле номера
+        document.getElementById('phoneNumber').focus();
     </script>
 </body>
 </html>
